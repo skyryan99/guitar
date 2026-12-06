@@ -25,7 +25,8 @@ def read_key():
         return None
     ch = msvcrt.getwch()
     if ch in ("\x00", "\xe0"):
-        return {"H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT", "S": "DEL"}.get(msvcrt.getwch(), "?")
+        return {"H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT", "S": "DEL",
+                "G": "HOME", "O": "END", "I": "PGUP", "Q": "PGDN"}.get(msvcrt.getwch(), "?")
     return ch
 
 

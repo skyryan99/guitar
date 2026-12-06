@@ -13,6 +13,8 @@ class Track:
     in_pt: int = 0
     out_pt: int = -1
     gain: float = 1.0
+    repeat: int = 1                    # plays this many times back-to-back
+    frames: frozenset | None = None    # frame numbers (1-based) it is audible in; None = all
 
     def __post_init__(self):
         if self.out_pt < 0:
@@ -43,15 +45,40 @@ def copy_tracks(tracks):
     return [dataclasses.replace(t) for t in tracks]  # audio arrays shared (immutable by convention)
 
 
-def snapshot(tracks):
-    """-> list of (audio_view, start>=0, gain) for the audio callback."""
+def timeline(tracks):
+    """Track 1 dictates the timeline: frame length = its trimmed length, frame count = its repeat."""
+    if not tracks:
+        return 0, 0, 0
+    fl, n = tracks[0].length, max(1, tracks[0].repeat)
+    return fl, n, fl * n
+
+
+def placements(t, total, frame_len):
+    """[(src_start, a0, a1)]: where copies of t sound on the timeline after repeat, frame gating, clipping."""
+    out, length = [], t.length
+    if length <= 0 or total <= 0:
+        return out
+    if t.frames is None:
+        wins = [(0, total)]
+    else:
+        wins = [((f - 1) * frame_len, f * frame_len) for f in sorted(t.frames)
+                if f >= 1 and f * frame_len <= total]
+    for r in range(t.repeat):
+        s0 = t.offset + r * length
+        for w0, w1 in wins:
+            a0, a1 = max(s0, w0, 0), min(s0 + length, w1, total)
+            if a1 > a0:
+                out.append((s0, a0, a1))
+    return out
+
+
+def snapshot(tracks, total, frame_len):
+    """-> list of (audio_view, start, gain) for the audio callback."""
     snap = []
     for t in tracks:
-        a, s = t.audio[t.in_pt:t.out_pt], t.offset
-        if s < 0:
-            a, s = a[-s:], 0
-        if len(a):
-            snap.append((a, s, t.gain))
+        audio = t.audio[t.in_pt:t.out_pt]
+        for s0, a0, a1 in placements(t, total, frame_len):
+            snap.append((audio[a0 - s0:a1 - s0], a0, t.gain))
     return snap
 
 
